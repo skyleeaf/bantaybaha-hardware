@@ -1,0 +1,64 @@
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-bantaybaha_hardware}
+      POSTGRES_USER: ${POSTGRES_USER:-bantaybaha_dev}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-CHANGE_ME_LOCAL_DB_PASSWORD}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-bantaybaha_dev} -d ${POSTGRES_DB:-bantaybaha_hardware}"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    environment:
+      ENVIRONMENT: development
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-bantaybaha_dev}:${POSTGRES_PASSWORD:-CHANGE_ME_LOCAL_DB_PASSWORD}@postgres:5432/${POSTGRES_DB:-bantaybaha_hardware}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-CHANGE_ME_GENERATE_RANDOM_32_BYTE_SECRET}
+      JWT_ALGORITHM: ${JWT_ALGORITHM:-HS256}
+      JWT_ACCESS_TOKEN_EXPIRE_MINUTES: ${JWT_ACCESS_TOKEN_EXPIRE_MINUTES:-60}
+      GATEWAY_API_KEY: ${GATEWAY_API_KEY:-CHANGE_ME_RANDOM_GATEWAY_INGEST_KEY}
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-CHANGE_ME_LOCAL_ADMIN_PASSWORD}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}
+      OPEN_METEO_ENABLED: ${OPEN_METEO_ENABLED:-true}
+      VALENZUELA_LAT: ${VALENZUELA_LAT:-14.6880}
+      VALENZUELA_LON: ${VALENZUELA_LON:-120.9780}
+      ML_ARTIFACT_PATH: /app/ml/artifacts/quantile_gru.pt
+      ML_BENCHMARK_PATH: /app/ml/artifacts/benchmark.json
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "8000:8000"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost:8000}
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "3000:80"
+
+volumes:
+  postgres_data:
